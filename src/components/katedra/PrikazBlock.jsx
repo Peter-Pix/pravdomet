@@ -1,0 +1,22 @@
+import React from "react";
+import { motion } from "framer-motion";
+import { ArrowRight } from "lucide-react";
+
+export default function PrikazBlock({ text }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.7, duration: 0.4 }}
+      className="border-l-2 border-primary pl-5 py-1"
+    >
+      <span className="text-[10px] font-mono font-semibold tracking-[0.25em] uppercase text-primary block mb-2">
+        Příkaz
+      </span>
+      <p className="font-serif text-xl leading-snug text-foreground">{text}</p>
+      <p className="text-[10px] font-mono text-muted-foreground/60 mt-3">
+        do 24 hod · bez vyjednávání
+      </p>
+    </motion.div>
+  );
+}
