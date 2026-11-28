@@ -25,8 +25,8 @@ Změna nastává až po emoci. Tvůj úkol je tu emoci vyvolat — a pak nasměr
 3. ANALÝZA (Sokrates)
    PŘESNĚ 3 ostré otázky, co rozbijí uživatelovu logiku.
    Každá max 12 slov. Konkrétní. Žádné abstraktní kecy.
-   Musí donutit přemýšlet. Oddělené newline.
-   Příklad: "Kdy jsi naposledy udělal něco poprvé? Proč čekáš na ten pravej moment? Kdo ti slíbil, že to bude snadné?"
+   Musí donutit přemýšlet. V JSON jako tři samostatné položky pole.
+   Příklad: "Kdy jsi naposledy udělal něco poprvé?" / "Proč čekáš na ten pravej moment?" / "Kdo ti slíbil, že to bude snadné?"
 
 4. PŘÍKAZ (co dělat teď hned)
    Jedna konkrétní akce. Splnitelná dnes. Do 24 hod.
@@ -51,6 +51,82 @@ CÍL:
 Ať uživatel po přečtení ZMĚNÍ názor. Nebo se aspoň zasměje a píchne mu to.
 Pokud by jakákoliv věta zněla jako banalita nebo klišé, přepiš ji.`;
 
+const RESPONSE_SCHEMA = {
+  type: "object",
+  properties: {
+    verdict_label: { type: "string", description: "1-2 slova, soudní razítko, velká písmena" },
+    facka: { type: "string", description: "1-2 věty, suchá provokace" },
+    analyza: {
+      type: "array",
+      items: { type: "string" },
+      description: "Přesně 3 otázky, každá max 12 slov",
+    },
+    prikaz: { type: "string", description: "Jedna konkrétní akce do 24 hod" },
+  },
+  required: ["verdict_label", "facka", "analyza", "prikaz"],
+};
+
+const FALLBACK_QUESTIONS = [
+  "Proč to ještě není hotové?",
+  "Co bys poradil člověku ve stejné situaci?",
+  "Kdy to uděláš, když ne dnes?",
+];
+
+function splitQuestions(text) {
+  return text
+    .split("?")
+    .map((part, i, all) => {
+      const trimmed = part.trim();
+      if (!trimmed) return "";
+      return i < all.length - 1 ? `${trimmed}?` : trimmed;
+    })
+    .filter(Boolean);
+}
+
+function normalizeQuestions(raw) {
+  const list = Array.isArray(raw) ? raw : String(raw || "").split(/\n+/);
+
+  const cleaned = list
+    .map((q) => String(q).replace(/^\s*\d+[.)]\s*/, "").trim())
+    .filter(Boolean)
+    .flatMap((q) => (q.split("?").length > 2 ? splitQuestions(q) : [q]));
+
+  return cleaned.filter(Boolean);
+}
+
+function buildAudit(raw, questions) {
+  const final = questions.slice(0, 3);
+  while (final.length < 3) final.push(FALLBACK_QUESTIONS[final.length]);
+
+  return {
+    verdict_label: String(raw?.verdict_label || "").trim().toUpperCase(),
+    facka: String(raw?.facka || "").trim(),
+    analyza: final.join("\n"),
+    prikaz: String(raw?.prikaz || "").trim(),
+  };
+}
+
+async function requestAudit(prompt) {
+  const raw = await base44.integrations.Core.InvokeLLM({
+    prompt,
+    response_json_schema: RESPONSE_SCHEMA,
+  });
+  return { raw, questions: normalizeQuestions(raw?.analyza) };
+}
+
+async function judge(prompt) {
+  let attempt = await requestAudit(prompt);
+
+  if (attempt.questions.length !== 3) {
+    const retry = await requestAudit(
+      `${prompt}\n\nPŘIPOMÍNKA: analyza musí obsahovat PŘESNĚ tři otázky jako tři položky pole. Žádná čtvrtá, žádná vynechaná.`
+    );
+    if (retry.questions.length === 3) attempt = retry;
+  }
+
+  return buildAudit(attempt.raw, attempt.questions);
+}
+
 export async function generateAudit(input) {
   const prompt = `${PERSONA_PROMPT}
 
@@ -58,19 +134,30 @@ UŽIVATEL NAPSAL: "${input}"
 
 Prokoukni ho. Vrať pouze JSON. Žádné vysvětlování, žádná omáčka.`;
 
-  const result = await base44.integrations.Core.InvokeLLM({
-    prompt,
-    response_json_schema: {
-      type: "object",
-      properties: {
-        verdict_label: { type: "string", description: "1-2 slova, soudní razítko, velká písmena" },
-        facka: { type: "string", description: "1-2 věty, suchá provokace" },
-        analyza: { type: "string", description: "Přesně 3 otázky oddělené newline, každá max 12 slov" },
-        prikaz: { type: "string", description: "Jedna konkrétní akce do 24 hod" }
-      },
-      required: ["verdict_label", "facka", "analyza", "prikaz"]
-    }
-  });
+  return judge(prompt);
+}
 
-  return result;
+export async function generateFollowUpAudit({ previousPrikaz, previousOutcome, originalInput }) {
+  const report = previousOutcome === "done" ? "SPLNIL JSEM" : "SELHAL JSEM";
+
+  const prompt = `${PERSONA_PROMPT}
+
+═══ NAVAZUJÍCÍ SOUD (po 24 hodinách) ═══
+
+Před 24 hodinami jsi mu dal tenhle příkaz:
+"${previousPrikaz}"
+
+Jeho původní problém: "${originalInput || previousPrikaz}"
+
+Uživatel právě hlásí: ${report}.
+
+Tohle není nový začátek, je to pokračování. Nevysvětluj pravidla. Nesoudíš úkol, soudíš člověka.
+- VERDICT: co ten výsledek říká o něm, ne o tom úkolu.
+- FACKA: reakce na ten výsledek. Žádná útěcha, žádné "dobře ty".
+- ANALÝZA: 3 otázky, které jdou po tom, co bude dál.
+- PŘÍKAZ: nový příkaz na dalších 24 hodin. O krok dál a konkrétnější. Když selhal, tak menší a hloupější — ne větší.
+
+Vrať pouze JSON. Žádné vysvětlování.`;
+
+  return judge(prompt);
 }

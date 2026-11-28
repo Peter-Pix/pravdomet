@@ -4,7 +4,7 @@
   "properties": {
     "input": {
       "type": "string",
-      "description": "Co u\u017eivatel napsal"
+      "description": "Co u\u017eivatel napsal \u2014 u navazuj\u00edc\u00edho soudu co hl\u00e1sil"
     },
     "verdict_label": {
       "type": "string",
@@ -16,11 +16,58 @@
     },
     "analyza": {
       "type": "string",
-      "description": "3 sokratick\u00e9 ot\u00e1zky odd\u011blen\u00e9 newline"
+      "description": "P\u0159esn\u011b 3 sokratick\u00e9 ot\u00e1zky odd\u011blen\u00e9 newline"
     },
     "prikaz": {
       "type": "string",
       "description": "Jedna konkr\u00e9tn\u00ed akce do 24 hodin"
+    },
+    "prikaz_due": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Uz\u00e1v\u011brka p\u0159\u00edkazu \u2014 kdy se soud vrac\u00ed"
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "done",
+        "failed",
+        "dropped"
+      ],
+      "enumColors": [
+        "yellow",
+        "green",
+        "red",
+        "gray"
+      ],
+      "default": "pending",
+      "description": "Jak p\u0159\u00edkaz dopadl"
+    },
+    "outcome_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Kdy u\u017eivatel hl\u00e1sil v\u00fdsledek"
+    },
+    "parent_audit_id": {
+      "type": "string",
+      "description": "P\u0159edchoz\u00ed audit, na kter\u00fd tenhle navazuje"
+    },
+    "previous_prikaz": {
+      "type": "string",
+      "description": "P\u0159\u00edkaz z p\u0159edchoz\u00edho auditu"
+    },
+    "previous_outcome": {
+      "type": "string",
+      "enum": [
+        "done",
+        "failed"
+      ],
+      "enumColors": [
+        "green",
+        "red"
+      ],
+      "description": "Jak dopadl p\u0159edchoz\u00ed p\u0159\u00edkaz"
     }
   },
   "required": [

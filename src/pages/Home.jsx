@@ -1,63 +1,114 @@
-import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUp, RefreshCw } from "lucide-react";
-import VerdictStamp from "@/components/katedra/VerdictStamp";
-import FackaBlock from "@/components/katedra/FackaBlock";
-import AnalyzaBlock from "@/components/katedra/AnalyzaBlock";
-import PrikazBlock from "@/components/katedra/PrikazBlock";
-import OutcomeVote from "@/components/katedra/OutcomeVote";
+import { generateAudit, generateFollowUpAudit } from "@/lib/generateAudit";
+import {
+  dropAudit,
+  followUpInput,
+  loadHistory,
+  loadOpenAudit,
+  resolveAudit,
+  saveNewAudit,
+} from "@/lib/auditLoop";
+import OpenCommandCard from "@/components/katedra/OpenCommandCard";
+import AuditResult from "@/components/katedra/AuditResult";
 import AuditHistory from "@/components/katedra/AuditHistory";
-import { generateAudit } from "@/lib/generateAudit";
 
 export default function Home() {
   const [input, setInput] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
   const [audit, setAudit] = useState(null);
+  const [openAudit, setOpenAudit] = useState(null);
   const [history, setHistory] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadingLabel, setLoadingLabel] = useState("zamyšlím se nad tvou výmluvou...");
+  const [isVoting, setIsVoting] = useState(false);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    loadHistory();
+    let alive = true;
+
+    (async () => {
+      try {
+        const [open, items] = await Promise.all([loadOpenAudit(), loadHistory()]);
+        if (!alive) return;
+        setOpenAudit(open);
+        setHistory(items);
+      } catch {
+        if (alive) setError("Historie se nenačetla.");
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
   }, []);
 
-  const loadHistory = async () => {
-    const items = await base44.entities.Audit.list("-created_date", 5);
-    setHistory(items);
-  };
-
-  const saveAudit = async (data) => {
-    await base44.entities.Audit.create({
-      input,
-      verdict_label: data.verdict_label,
-      facka: data.facka,
-      analyza: data.analyza,
-      prikaz: data.prikaz,
-    });
-    loadHistory();
-  };
-
   const handleGenerate = async () => {
-    if (!input.trim() || isLoading) return;
+    if (!input.trim() || isLoading || isVoting) return;
+
     setIsLoading(true);
+    setLoadingLabel("zamyšlím se nad tvou výmluvou...");
+    setError(null);
     setAudit(null);
 
     try {
-      const result = await generateAudit(input);
-      setAudit(result);
-      await saveAudit(result);
+      if (openAudit) {
+        await dropAudit(openAudit);
+        setOpenAudit(null);
+      }
+
+      const result = await generateAudit(input.trim());
+      const saved = await saveNewAudit({ input: input.trim(), data: result });
+
+      setAudit(saved);
+      setOpenAudit(saved);
+      setHistory((prev) => [saved, ...prev].slice(0, 5));
+    } catch {
+      setError("Soud se zasekl. Zkus to znovu.");
     } finally {
       setIsLoading(false);
     }
   };
 
+  const handleVote = async (outcome) => {
+    if (!openAudit || isVoting || isLoading) return;
+
+    const target = openAudit;
+    setIsVoting(true);
+    setIsLoading(true);
+    setLoadingLabel("soudí, co jsi udělal...");
+    setError(null);
+
+    try {
+      const resolved = await resolveAudit(target, outcome);
+      setOpenAudit(null);
+      setHistory((prev) => prev.map((item) => (item.id === target.id ? resolved : item)));
+
+      const verdict = await generateFollowUpAudit({
+        previousPrikaz: target.prikaz,
+        previousOutcome: outcome,
+        originalInput: target.input,
+      });
+
+      const saved = await saveNewAudit({
+        input: followUpInput(target, outcome),
+        data: verdict,
+        parent: { ...target, outcome },
+      });
+
+      setAudit(saved);
+      setOpenAudit(saved);
+      setHistory((prev) => [saved, ...prev.filter((item) => item.id !== saved.id)].slice(0, 5));
+    } catch {
+      setError("Soud se zasekl. Zkus to znovu.");
+    } finally {
+      setIsVoting(false);
+      setIsLoading(false);
+    }
+  };
+
   const handleSelectHistory = (item) => {
-    setAudit({
-      verdict_label: item.verdict_label,
-      facka: item.facka,
-      analyza: item.analyza,
-      prikaz: item.prikaz,
-    });
-    setInput(item.input);
+    setAudit(item);
   };
 
   const handleKeyDown = (e) => {
@@ -67,9 +118,11 @@ export default function Home() {
     }
   };
 
+  const showOpenCard = openAudit && openAudit.id !== audit?.id;
+  const isDisplayedAuditOpen = Boolean(audit && openAudit && audit.id === openAudit.id);
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      {/* Header */}
       <header className="border-b border-border">
         <div className="max-w-2xl mx-auto px-5 py-5 flex items-baseline justify-between">
           <motion.div
@@ -85,14 +138,16 @@ export default function Home() {
             </p>
           </motion.div>
           <span className="hidden sm:block text-[10px] font-mono text-muted-foreground/40 tracking-wider uppercase">
-            est. 2026
+            denní loop
           </span>
         </div>
       </header>
 
-      {/* Main */}
-      <main className="flex-1 max-w-2xl mx-auto px-5 py-10 w-full">
-        {/* Input */}
+      <main className="flex-1 max-w-2xl mx-auto px-5 py-8 sm:py-10 w-full space-y-10">
+        {showOpenCard && (
+          <OpenCommandCard audit={openAudit} onVote={handleVote} busy={isVoting || isLoading} />
+        )}
+
         <motion.section
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -102,7 +157,7 @@ export default function Home() {
             Co tě brzdí?
           </label>
           <p className="text-sm font-mono text-muted-foreground mb-4">
-            Popiš, co chceš. Já řeknu, proč to neděláš.
+            Popiš, co chceš. Já řeknu, proč to neděláš. A zítra se zeptám, co jsi udělal.
           </p>
 
           <div className="relative">
@@ -131,9 +186,12 @@ export default function Home() {
           >
             Prokoukni mě
           </button>
+
+          {error && (
+            <p className="mt-3 text-[11px] font-mono text-primary">{error}</p>
+          )}
         </motion.section>
 
-        {/* Loading */}
         <AnimatePresence>
           {isLoading && (
             <motion.div
@@ -143,66 +201,50 @@ export default function Home() {
               className="flex flex-col items-center py-16 gap-3"
             >
               <div className="w-4 h-4 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
-              <p className="text-xs font-mono text-muted-foreground">
-                zamyšlím se nad tvou výmluvou...
-              </p>
+              <p className="text-xs font-mono text-muted-foreground">{loadingLabel}</p>
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Audit Result */}
-        <AnimatePresence>
+        <AnimatePresence mode="wait">
           {!isLoading && audit && (
-            <motion.section
+            <motion.div
+              key={audit.id || "result"}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="mt-12 space-y-9"
+              exit={{ opacity: 0 }}
+              className="space-y-8"
             >
-              <div>
-                <VerdictStamp label={audit.verdict_label} />
-              </div>
+              <AuditResult
+                audit={audit}
+                isOpen={isDisplayedAuditOpen}
+                onVote={handleVote}
+                busy={isVoting}
+              />
 
-              <FackaBlock text={audit.facka} />
-
-              <AnalyzaBlock text={audit.analyza} />
-
-              <PrikazBlock text={audit.prikaz} />
-
-              <div className="pt-2 space-y-6">
-                <button
-                  onClick={handleGenerate}
-                  disabled={isLoading}
-                  className="flex items-center gap-2 font-mono text-xs tracking-wider uppercase text-muted-foreground hover:text-primary transition-colors"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Ještě jednou, jestli to vydržíš
-                </button>
-
-                <OutcomeVote />
-              </div>
-            </motion.section>
+              <button
+                onClick={handleGenerate}
+                disabled={!input.trim() || isLoading}
+                className="flex items-center gap-2 font-mono text-xs tracking-wider uppercase text-muted-foreground hover:text-primary disabled:opacity-30 transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Ještě jednou, jestli to vydržíš
+              </button>
+            </motion.div>
           )}
         </AnimatePresence>
 
-        {/* History */}
-        {audit && history.length > 0 && (
-          <div className="mt-16 pt-8 border-t border-border">
-            <AuditHistory history={history} onSelect={handleSelectHistory} />
-          </div>
-        )}
-
-        {!audit && history.length > 0 && (
-          <div className="mt-12">
+        {history.length > 0 && (
+          <div className={audit ? "pt-8 border-t border-border" : ""}>
             <AuditHistory history={history} onSelect={handleSelectHistory} />
           </div>
         )}
       </main>
 
-      {/* Footer */}
       <footer className="border-t border-border">
         <div className="max-w-2xl mx-auto px-5 py-4">
           <p className="text-[10px] font-mono text-muted-foreground/40 text-center">
-            žádné rady. jen otázky, co bolí.
+            žádné rady. jen otázky, co bolí. a příkaz, co se vrací.
           </p>
         </div>
       </footer>

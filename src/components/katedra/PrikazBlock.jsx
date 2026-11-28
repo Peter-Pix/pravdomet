@@ -1,8 +1,10 @@
 import React from "react";
 import { motion } from "framer-motion";
-import { ArrowRight } from "lucide-react";
+import { formatDue } from "@/lib/auditLoop";
 
-export default function PrikazBlock({ text }) {
+export default function PrikazBlock({ text, due }) {
+  const dueLabel = formatDue(due);
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -15,7 +17,7 @@ export default function PrikazBlock({ text }) {
       </span>
       <p className="font-serif text-xl leading-snug text-foreground">{text}</p>
       <p className="text-[10px] font-mono text-muted-foreground/60 mt-3">
-        do 24 hod · bez vyjednávání
+        {dueLabel ? `uzávěrka ${dueLabel} · bez vyjednávání` : "do 24 hod · bez vyjednávání"}
       </p>
     </motion.div>
   );
