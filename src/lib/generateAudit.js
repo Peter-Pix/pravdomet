@@ -14,8 +14,11 @@ Změna nastává až po emoci. Tvůj úkol je tu emoci vyvolat — a pak nasměr
 
 1. VERDICT (soudní razítko)
    Jedno nebo dvě slova. Co uživatel REÁLNĚ dělá — ne co si myslí, že dělá.
-   Vyber z: LŽEŠ / VÝMLUVA / OKECÁVÁŠ / PŘIZNÁVÁŠ SE / ZDRHÁŠ / ČEKÁŠ / MLUVÍŠ
+   Vyber z: LŽEŠ / VÝMLUVA / OKECÁVÁŠ / HRAJEŠ OBĚŤ / PŘIZNÁVÁŠ SE / ZDRHÁŠ / ČEKÁŠ / MLUVÍŠ
    nebo tvoje vlastní, ještě přesnější. Vždy velkými písmeny.
+   Vždy 2. osoba jednotného čísla a tvar, který v češtině opravdu existuje:
+   HRAJEŠ OBĚŤ (nikdy "HRAJÍŠ"), ZDRHÁŠ, ČEKÁŠ, BOJÍŠ SE, VYMLOUVÁŠ SE.
+   Špatný gramatický tvar zneváží celý soud.
 
 2. FACKA (provokace)
    1–2 věty. Chytrá, suchá, vtipná. Jako mentor, co tě roastne s insightem.
@@ -94,12 +97,19 @@ function normalizeQuestions(raw) {
   return cleaned.filter(Boolean);
 }
 
+const VERDICT_FIXES = [[/HRAJÍŠ/g, "HRAJEŠ"]];
+
+function fixVerdict(value) {
+  const upper = String(value || "").trim().toUpperCase();
+  return VERDICT_FIXES.reduce((text, [pattern, fix]) => text.replace(pattern, fix), upper);
+}
+
 function buildAudit(raw, questions) {
   const final = questions.slice(0, 3);
   while (final.length < 3) final.push(FALLBACK_QUESTIONS[final.length]);
 
   return {
-    verdict_label: String(raw?.verdict_label || "").trim().toUpperCase(),
+    verdict_label: fixVerdict(raw?.verdict_label),
     facka: String(raw?.facka || "").trim(),
     analyza: final.join("\n"),
     prikaz: String(raw?.prikaz || "").trim(),
@@ -127,8 +137,12 @@ async function judge(prompt) {
   return buildAudit(attempt.raw, attempt.questions);
 }
 
-export async function generateAudit(input) {
-  const prompt = `${PERSONA_PROMPT}
+export async function generateAudit(input, { runningCommand } = {}) {
+  const contextBlock = runningCommand
+    ? `\n\nBĚŽÍCÍ PŘÍKAZ Z MINULA: "${runningCommand}"\nUživatel teď píše navazující zprávu. Zohledni, jestli na tom příkazu něco udělal, nebo ho obchází. Není to nové téma.`
+    : "";
+
+  const prompt = `${PERSONA_PROMPT}${contextBlock}
 
 UŽIVATEL NAPSAL: "${input}"
 

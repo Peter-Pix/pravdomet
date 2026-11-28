@@ -14,6 +14,18 @@ import OpenCommandCard from "@/components/katedra/OpenCommandCard";
 import AuditResult from "@/components/katedra/AuditResult";
 import AuditHistory from "@/components/katedra/AuditHistory";
 
+const NEW_TOPIC = {
+  label: "Co tě brzdí?",
+  sub: "Popiš, co chceš. Já řeknu, proč to neděláš. A zítra se zeptám, co jsi udělal.",
+  placeholder: "chci začít podnikat / chci pustit toxickej vztah / chci konečně zhubnout...",
+};
+
+const FOLLOW_UP = {
+  label: "Co dál?",
+  sub: "Příkaz běží. Napiš, co se od minule změnilo — soud to zváží.",
+  placeholder: "co se posunulo / co mě zase zdrželo / co jsem zjistil...",
+};
+
 export default function Home() {
   const [input, setInput] = useState("");
   const [audit, setAudit] = useState(null);
@@ -57,7 +69,7 @@ export default function Home() {
         setOpenAudit(null);
       }
 
-      const result = await generateAudit(input.trim());
+      const result = await generateAudit(input.trim(), { runningCommand: openAudit?.prikaz });
       const saved = await saveNewAudit({ input: input.trim(), data: result });
 
       setAudit(saved);
@@ -120,6 +132,7 @@ export default function Home() {
 
   const showOpenCard = openAudit && openAudit.id !== audit?.id;
   const isDisplayedAuditOpen = Boolean(audit && openAudit && audit.id === openAudit.id);
+  const prompt = openAudit ? FOLLOW_UP : NEW_TOPIC;
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -154,18 +167,16 @@ export default function Home() {
           transition={{ delay: 0.1, duration: 0.4 }}
         >
           <label className="font-serif text-3xl sm:text-4xl text-foreground leading-tight block mb-5">
-            Co tě brzdí?
+            {prompt.label}
           </label>
-          <p className="text-sm font-mono text-muted-foreground mb-4">
-            Popiš, co chceš. Já řeknu, proč to neděláš. A zítra se zeptám, co jsi udělal.
-          </p>
+          <p className="text-sm font-mono text-muted-foreground mb-4">{prompt.sub}</p>
 
           <div className="relative">
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="chci začít podnikat / chci pustit toxickej vztah / chci konečně zhubnout..."
+              placeholder={prompt.placeholder}
               rows={3}
               className="w-full bg-secondary border border-border rounded-lg p-4 pr-12 text-foreground placeholder:text-muted-foreground/50 font-mono text-sm resize-none focus:outline-none focus:border-primary/40 transition-colors"
             />
