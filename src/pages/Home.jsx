@@ -122,9 +122,6 @@ export default function Home() {
               Sokrates, co tě nakope do zadku.
             </p>
           </motion.div>
-          <span className="hidden sm:block text-[10px] font-mono text-muted-foreground/40 tracking-wider uppercase">
-            soud se vrací
-          </span>
         </div>
       </header>
 
@@ -169,7 +166,7 @@ export default function Home() {
               {isFollowUp ? (
                 <PromptBox
                   label="Co dál?"
-                  sub="Napiš, co uděláš dál. Soud to zváží."
+                  sub="Napiš, co tě trápí. Vesmír to zváží."
                   placeholder="co udělám dál / co se posunulo / co mě zase zdrželo..."
                   onSubmit={(text) => runVerdict(text, audit.prikaz)}
                   busy={isLoading}

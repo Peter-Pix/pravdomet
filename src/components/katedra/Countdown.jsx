@@ -28,7 +28,7 @@ export default function Countdown({ due }) {
     <div className="flex items-end justify-between gap-4 border-t border-border pt-4">
       <div>
         <span className="text-[10px] font-mono font-semibold tracking-[0.25em] uppercase text-muted-foreground block">
-          {overdue ? "uzávěrka prošla" : "soud se vrací za"}
+          {overdue ? "po uzávěrce" : "do uzávěrky"}
         </span>
         <div
           className={`font-mono text-3xl sm:text-4xl tabular-nums tracking-tight leading-none mt-1.5 ${
@@ -39,8 +39,6 @@ export default function Countdown({ due }) {
         </div>
       </div>
       <span className="text-[10px] font-mono text-muted-foreground/60 text-right pb-1">
-        uzávěrka
-        <br />
         {formatDue(due)}
       </span>
     </div>
