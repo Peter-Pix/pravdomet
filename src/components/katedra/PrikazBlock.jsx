@@ -17,7 +17,7 @@ export default function PrikazBlock({ text, due }) {
       </span>
       <p className="font-serif text-xl leading-snug text-foreground">{text}</p>
       <p className="text-[10px] font-mono text-muted-foreground/60 mt-3">
-        {dueLabel ? `uzávěrka ${dueLabel} · bez vyjednávání` : "do 24 hod · bez vyjednávání"}
+        {dueLabel ? `uzávěrka ${dueLabel} · bez vyjednávání` : "návrh · můžeš pokračovat, nebo skončit"}
       </p>
     </motion.div>
   );

@@ -33,16 +33,18 @@
         "pending",
         "done",
         "failed",
-        "dropped"
+        "dropped",
+        "closed"
       ],
       "enumColors": [
         "yellow",
         "green",
         "red",
+        "gray",
         "gray"
       ],
       "default": "pending",
-      "description": "Jak p\u0159\u00edkaz dopadl"
+      "description": "pending = p\u0159\u00edkaz b\u011b\u017e\u00ed, closed = navazuj\u00edc\u00ed verdikt bez p\u0159\u00edkazu"
     },
     "outcome_at": {
       "type": "string",

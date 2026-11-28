@@ -8,6 +8,7 @@ const STATE = {
   done: { label: "splněno", className: "text-foreground/70" },
   failed: { label: "selhal", className: "text-primary" },
   dropped: { label: "opuštěno", className: "text-muted-foreground/40" },
+  closed: { label: "uzavřeno", className: "text-muted-foreground/40" },
 };
 
 export default function AuditHistory({ history, onSelect }) {

@@ -5,7 +5,8 @@ import FackaBlock from "./FackaBlock";
 import AnalyzaBlock from "./AnalyzaBlock";
 import PrikazBlock from "./PrikazBlock";
 import OutcomeButtons from "./OutcomeButtons";
-import { formatDue, formatRemaining } from "@/lib/auditLoop";
+import Countdown from "./Countdown";
+import { formatDue } from "@/lib/auditLoop";
 
 const OUTCOME_LABEL = {
   done: "splněno",
@@ -13,9 +14,8 @@ const OUTCOME_LABEL = {
   dropped: "opuštěno",
 };
 
-export default function AuditResult({ audit, isOpen, onVote, busy }) {
-  const due = formatDue(audit.prikaz_due);
-  const resolved = audit.outcome && audit.outcome !== "pending";
+export default function AuditResult({ audit, active, onVote, busy }) {
+  const resolved = !active && OUTCOME_LABEL[audit.outcome];
 
   return (
     <motion.section initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-9">
@@ -38,22 +38,22 @@ export default function AuditResult({ audit, isOpen, onVote, busy }) {
 
       <PrikazBlock text={audit.prikaz} due={audit.prikaz_due} />
 
-      {isOpen ? (
-        <div className="space-y-3">
-          <span className="text-[10px] font-mono font-semibold tracking-[0.2em] uppercase text-muted-foreground block">
-            Soud se vrací {due ? `do ${due}` : "zítra"} · {formatRemaining(audit.prikaz_due)}
-          </span>
+      {active && (
+        <div className="space-y-4">
+          <Countdown due={audit.prikaz_due} />
           <OutcomeButtons onVote={onVote} busy={busy} />
           <p className="text-[10px] font-mono text-muted-foreground/50">
             můžeš hlásit dřív. soud to pozná.
           </p>
         </div>
-      ) : resolved ? (
+      )}
+
+      {resolved && (
         <p className="text-[10px] font-mono tracking-wider uppercase text-muted-foreground">
-          {OUTCOME_LABEL[audit.outcome] || audit.outcome}
+          {OUTCOME_LABEL[audit.outcome]}
           {audit.outcome_at ? ` · ${formatDue(audit.outcome_at)}` : ""}
         </p>
-      ) : null}
+      )}
     </motion.section>
   );
 }

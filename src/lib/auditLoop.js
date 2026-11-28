@@ -15,28 +15,7 @@ export function formatDue(iso) {
   return format(date, "d. M. H:mm", { locale: cs });
 }
 
-export function isOverdue(dueIso, now = Date.now()) {
-  if (!dueIso) return true;
-  const due = new Date(dueIso).getTime();
-  if (Number.isNaN(due)) return true;
-  return due <= now;
-}
-
-export function formatRemaining(dueIso, now = Date.now()) {
-  if (!dueIso) return "uzávěrka prošla";
-  const due = new Date(dueIso).getTime();
-  if (Number.isNaN(due)) return "uzávěrka prošla";
-
-  const diff = due - now;
-  const abs = Math.abs(diff);
-  const hours = Math.floor(abs / 3600000);
-  const minutes = Math.floor((abs % 3600000) / 60000);
-  const text = hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
-
-  return diff > 0 ? `zbývá ${text}` : `po uzávěrce ${text}`;
-}
-
-export async function loadOpenAudit() {
+export async function loadActiveAudit() {
   const page = await base44.entities.Audit.filter(
     { outcome: "pending" },
     { sort: "-created_date", limit: 1 }
@@ -56,14 +35,16 @@ export async function saveNewAudit({ input, data, parent = null }) {
     facka: data.facka,
     analyza: data.analyza,
     prikaz: data.prikaz,
-    prikaz_due: nextDueIso(),
-    outcome: "pending",
   };
 
   if (parent) {
+    payload.outcome = "closed";
     payload.parent_audit_id = parent.id;
     payload.previous_prikaz = parent.prikaz;
     payload.previous_outcome = parent.outcome;
+  } else {
+    payload.outcome = "pending";
+    payload.prikaz_due = nextDueIso();
   }
 
   return base44.entities.Audit.create(payload);

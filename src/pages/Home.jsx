@@ -1,38 +1,23 @@
 import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowUp, RefreshCw } from "lucide-react";
 import { generateAudit, generateFollowUpAudit } from "@/lib/generateAudit";
 import {
   dropAudit,
   followUpInput,
+  loadActiveAudit,
   loadHistory,
-  loadOpenAudit,
   resolveAudit,
   saveNewAudit,
 } from "@/lib/auditLoop";
-import OpenCommandCard from "@/components/katedra/OpenCommandCard";
 import AuditResult from "@/components/katedra/AuditResult";
 import AuditHistory from "@/components/katedra/AuditHistory";
-
-const NEW_TOPIC = {
-  label: "Co tě brzdí?",
-  sub: "Popiš, co chceš. Já řeknu, proč to neděláš. A zítra se zeptám, co jsi udělal.",
-  placeholder: "chci začít podnikat / chci pustit toxickej vztah / chci konečně zhubnout...",
-};
-
-const FOLLOW_UP = {
-  label: "Co dál?",
-  sub: "Příkaz běží. Napiš, co se od minule změnilo — soud to zváží.",
-  placeholder: "co se posunulo / co mě zase zdrželo / co jsem zjistil...",
-};
+import PromptBox from "@/components/katedra/PromptBox";
 
 export default function Home() {
-  const [input, setInput] = useState("");
   const [audit, setAudit] = useState(null);
-  const [openAudit, setOpenAudit] = useState(null);
+  const [activeAudit, setActiveAudit] = useState(null);
   const [history, setHistory] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [loadingLabel, setLoadingLabel] = useState("zamyšlím se nad tvou výmluvou...");
   const [isVoting, setIsVoting] = useState(false);
   const [error, setError] = useState(null);
 
@@ -41,9 +26,10 @@ export default function Home() {
 
     (async () => {
       try {
-        const [open, items] = await Promise.all([loadOpenAudit(), loadHistory()]);
+        const [active, items] = await Promise.all([loadActiveAudit(), loadHistory()]);
         if (!alive) return;
-        setOpenAudit(open);
+        setActiveAudit(active);
+        setAudit(active);
         setHistory(items);
       } catch {
         if (alive) setError("Historie se nenačetla.");
@@ -55,45 +41,44 @@ export default function Home() {
     };
   }, []);
 
-  const handleGenerate = async () => {
-    if (!input.trim() || isLoading || isVoting) return;
+  const runVerdict = async (text, runningCommand) => {
+    if (isLoading) return false;
 
     setIsLoading(true);
-    setLoadingLabel("zamyšlím se nad tvou výmluvou...");
     setError(null);
-    setAudit(null);
 
     try {
-      if (openAudit) {
-        await dropAudit(openAudit);
-        setOpenAudit(null);
+      if (activeAudit) {
+        await dropAudit(activeAudit);
+        setActiveAudit(null);
       }
 
-      const result = await generateAudit(input.trim(), { runningCommand: openAudit?.prikaz });
-      const saved = await saveNewAudit({ input: input.trim(), data: result });
+      const result = await generateAudit(text, { runningCommand });
+      const saved = await saveNewAudit({ input: text, data: result });
 
       setAudit(saved);
-      setOpenAudit(saved);
+      setActiveAudit(saved);
       setHistory((prev) => [saved, ...prev].slice(0, 5));
+      return true;
     } catch {
       setError("Soud se zasekl. Zkus to znovu.");
+      return false;
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleVote = async (outcome) => {
-    if (!openAudit || isVoting || isLoading) return;
+    if (!activeAudit || isVoting || isLoading) return;
 
-    const target = openAudit;
+    const target = activeAudit;
     setIsVoting(true);
     setIsLoading(true);
-    setLoadingLabel("soudí, co jsi udělal...");
     setError(null);
 
     try {
       const resolved = await resolveAudit(target, outcome);
-      setOpenAudit(null);
+      setActiveAudit(null);
       setHistory((prev) => prev.map((item) => (item.id === target.id ? resolved : item)));
 
       const verdict = await generateFollowUpAudit({
@@ -109,7 +94,6 @@ export default function Home() {
       });
 
       setAudit(saved);
-      setOpenAudit(saved);
       setHistory((prev) => [saved, ...prev.filter((item) => item.id !== saved.id)].slice(0, 5));
     } catch {
       setError("Soud se zasekl. Zkus to znovu.");
@@ -119,20 +103,8 @@ export default function Home() {
     }
   };
 
-  const handleSelectHistory = (item) => {
-    setAudit(item);
-  };
-
-  const handleKeyDown = (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleGenerate();
-    }
-  };
-
-  const showOpenCard = openAudit && openAudit.id !== audit?.id;
-  const isDisplayedAuditOpen = Boolean(audit && openAudit && audit.id === openAudit.id);
-  const prompt = openAudit ? FOLLOW_UP : NEW_TOPIC;
+  const isActive = Boolean(audit && activeAudit && audit.id === activeAudit.id);
+  const isFollowUp = Boolean(audit?.parent_audit_id);
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -151,57 +123,23 @@ export default function Home() {
             </p>
           </motion.div>
           <span className="hidden sm:block text-[10px] font-mono text-muted-foreground/40 tracking-wider uppercase">
-            denní loop
+            soud se vrací
           </span>
         </div>
       </header>
 
       <main className="flex-1 max-w-2xl mx-auto px-5 py-8 sm:py-10 w-full space-y-10">
-        {showOpenCard && (
-          <OpenCommandCard audit={openAudit} onVote={handleVote} busy={isVoting || isLoading} />
+        {error && <p className="text-[11px] font-mono text-primary">{error}</p>}
+
+        {!audit && (
+          <PromptBox
+            label="Co tě brzdí?"
+            sub="Popiš, co chceš. Já řeknu, proč to neděláš."
+            placeholder="chci začít podnikat / chci pustit toxickej vztah / chci konečně zhubnout..."
+            onSubmit={(text) => runVerdict(text)}
+            busy={isLoading}
+          />
         )}
-
-        <motion.section
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1, duration: 0.4 }}
-        >
-          <label className="font-serif text-3xl sm:text-4xl text-foreground leading-tight block mb-5">
-            {prompt.label}
-          </label>
-          <p className="text-sm font-mono text-muted-foreground mb-4">{prompt.sub}</p>
-
-          <div className="relative">
-            <textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={prompt.placeholder}
-              rows={3}
-              className="w-full bg-secondary border border-border rounded-lg p-4 pr-12 text-foreground placeholder:text-muted-foreground/50 font-mono text-sm resize-none focus:outline-none focus:border-primary/40 transition-colors"
-            />
-            <button
-              onClick={handleGenerate}
-              disabled={!input.trim() || isLoading}
-              className="absolute bottom-3 right-3 w-9 h-9 rounded-md bg-primary hover:bg-primary/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-primary-foreground transition-colors"
-              aria-label="Prokoukni mě"
-            >
-              <ArrowUp className="w-4 h-4" />
-            </button>
-          </div>
-
-          <button
-            onClick={handleGenerate}
-            disabled={!input.trim() || isLoading}
-            className="mt-3 font-mono text-xs tracking-wider uppercase text-foreground hover:text-primary disabled:opacity-30 transition-colors"
-          >
-            Prokoukni mě
-          </button>
-
-          {error && (
-            <p className="mt-3 text-[11px] font-mono text-primary">{error}</p>
-          )}
-        </motion.section>
 
         <AnimatePresence>
           {isLoading && (
@@ -212,7 +150,7 @@ export default function Home() {
               className="flex flex-col items-center py-16 gap-3"
             >
               <div className="w-4 h-4 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
-              <p className="text-xs font-mono text-muted-foreground">{loadingLabel}</p>
+              <p className="text-xs font-mono text-muted-foreground">zamyšlím se...</p>
             </motion.div>
           )}
         </AnimatePresence>
@@ -220,34 +158,38 @@ export default function Home() {
         <AnimatePresence mode="wait">
           {!isLoading && audit && (
             <motion.div
-              key={audit.id || "result"}
+              key={audit.id}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="space-y-8"
+              className="space-y-9"
             >
-              <AuditResult
-                audit={audit}
-                isOpen={isDisplayedAuditOpen}
-                onVote={handleVote}
-                busy={isVoting}
-              />
+              <AuditResult audit={audit} active={isActive} onVote={handleVote} busy={isVoting} />
 
-              <button
-                onClick={handleGenerate}
-                disabled={!input.trim() || isLoading}
-                className="flex items-center gap-2 font-mono text-xs tracking-wider uppercase text-muted-foreground hover:text-primary disabled:opacity-30 transition-colors"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                Ještě jednou, jestli to vydržíš
-              </button>
+              {isFollowUp ? (
+                <PromptBox
+                  label="Co dál?"
+                  sub="Napiš, co uděláš dál. Soud to zváží."
+                  placeholder="co udělám dál / co se posunulo / co mě zase zdrželo..."
+                  onSubmit={(text) => runVerdict(text, audit.prikaz)}
+                  busy={isLoading}
+                  cta="Pošli soudu"
+                />
+              ) : (
+                <button
+                  onClick={() => setAudit(null)}
+                  className="font-mono text-xs tracking-wider uppercase text-muted-foreground hover:text-primary transition-colors"
+                >
+                  nové téma
+                </button>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
 
         {history.length > 0 && (
           <div className={audit ? "pt-8 border-t border-border" : ""}>
-            <AuditHistory history={history} onSelect={handleSelectHistory} />
+            <AuditHistory history={history} onSelect={setAudit} />
           </div>
         )}
       </main>
